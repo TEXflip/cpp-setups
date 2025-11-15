@@ -1,0 +1,56 @@
+# Build directories and artifacts
+build/
+cmake-build-*/
+out/
+bin/
+lib/
+
+# Executables and libraries
+*.exe
+*.dll
+*.so
+*.dylib
+*.a
+*.lib
+*.o
+*.obj
+
+# Temporary and backup files
+*.tmp
+*.bak
+*~
+*.swp
+*.swo
+
+# IDE and editor files
+.vscode/
+.vs/
+*.suo
+*.user
+*.sln
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+
+# OS-specific files
+Thumbs.db
+.DS_Store
+._*
+Desktop.ini
+
+# vcpkg installed packages (large and generated)
+vcpkg_installed/
+
+# Logs and output
+logs/
+*.log
+
+# CMake cache and generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+CTestTestfile.cmake
+_deps
+
