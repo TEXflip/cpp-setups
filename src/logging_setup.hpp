@@ -120,7 +120,6 @@ namespace logging
     static auto &_global_logger = global_logger::get();
 
     // Global variables for formatter
-    static boost::posix_time::time_facet formatter_facet;
     static std::locale formatter_locale;
     static const uint32_t main_thread_id = static_cast<uint32_t>(std::this_thread::get_id()._Get_underlying_id());
 
@@ -196,8 +195,10 @@ namespace logging
         );
 
         // Set formatters
-        formatter_facet.format("%Y-%m-%d %H:%M:%S.%f");
-        formatter_locale = std::locale(std::locale::classic(), &formatter_facet);
+        formatter_locale = std::locale(
+            std::locale::classic(), 
+            new boost::posix_time::time_facet("%Y-%m-%d %H:%M:%S.%f")
+        );
         console_sink->set_formatter(console_supports_ansi ? &console_formatter : &file_formatter);
         file_sink->set_formatter(&file_formatter);
 
