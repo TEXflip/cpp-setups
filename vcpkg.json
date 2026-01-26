@@ -1,7 +1,6 @@
 {
   "dependencies": [
     "boost",
-    "boost-log",
-    "boost-thread"
+    "ftxui"
   ]
 }
