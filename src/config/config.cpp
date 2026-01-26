@@ -1,11 +1,13 @@
-#include <windows.h>
-#include <filesystem>
-#include <iostream>
-#include <vector>
-#include <string>
-#include <algorithm>
-#include <fstream>
 #include <atomic>
+#include <string>
+#include <vector>
+#include <fstream>
+#include <iostream>
+#include <algorithm>
+#include <filesystem>
+#include <expected>
+
+#include <windows.h>
 #include <boost/json.hpp>
 
 using namespace std;
@@ -29,22 +31,29 @@ private:
 
 public:
     ConfigManager(const string& filename, bool hot_reload = false) {
-        load_file(filename);
+        auto result = load_file(filename);
+        if (!result) {
+            cerr << "Error loading config: " << result.error() << "\n";
+            exit(1);
+        }
         if (hot_reload) {
             thread([this, filename]() {
-                this->hot_reload(filename);
+                auto result = this->hot_reload(filename);
+                if (!result) {
+                    cerr << "Error in hot reload: " << result.error() << "\n";
+                }
             }).detach();
         }
     }
 
-    void load_file(const string& filename) {
+    expected<void, string> load_file(const string& filename) {
         if (!filesystem::exists(filename))
-            throw runtime_error(filename + " does not exist");
+            return unexpected("Config file does not exist: " + filename);
         
         ifstream file(filename, ios::binary | ios::in);
         
         if (!file)
-            throw runtime_error("Failed to open " + filename);
+            return unexpected("Failed to open config file: " + filename);
         
         string content((istreambuf_iterator<char>(file)), istreambuf_iterator<char>());
 
@@ -62,31 +71,35 @@ public:
 
         file.close();
         
-        if (error) {
-            cerr << "JSON parse: " << error.message() << "\n";
-            return;
-        }
+        if (error)
+            return unexpected("JSON parse error: " + error.message());
 
         update(value);
+        return {};
     }
 
     void update(const boost::json::value& data) {
-        shared_ptr<Config> new_config = make_shared<Config>();
+        Config new_config;
         boost::json::object root = data.as_object();
         
         if (root.contains("ip") && root.at("ip").is_string())
-            new_config->ip = root.at("ip").as_string().c_str();
+            new_config.ip = root.at("ip").as_string().c_str();
         if (root.contains("port") && root.at("port").is_int64())
-            new_config->port = static_cast<int>(root.at("port").as_int64());
+            new_config.port = static_cast<int>(root.at("port").as_int64());
         
-        this->config.store(new_config, memory_order::release);
+        update(new_config);
+    }
+
+    void update(const Config& new_config) {
+        shared_ptr<Config> config_ptr = make_shared<Config>(new_config);
+        this->config.store(config_ptr, memory_order::release);
     }
 
     shared_ptr<const Config> get() {
         return this->config.load(memory_order::acquire);
     }
 
-    void hot_reload(const string& filename) {    
+    expected<void, string> hot_reload(const string& filename) {    
         filesystem::path target(filename);
         auto dir = target.parent_path();
         if (dir.empty()) dir = filesystem::current_path();
@@ -103,10 +116,8 @@ public:
             nullptr
         );
 
-        if (dirHandle == INVALID_HANDLE_VALUE) {
-            cerr << "CreateFileW failed: " << GetLastError() << "\n";
-            exit(1);
-        }
+        if (dirHandle == INVALID_HANDLE_VALUE)
+            return unexpected("CreateFileW failed: " + to_string(GetLastError()));
 
         const DWORD filter = FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_ATTRIBUTES |
                             FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE |
@@ -114,10 +125,11 @@ public:
 
         vector<char> buffer(8192);
         DWORD bytesReturned = 0;
+        expected<void, string> return_value = {};
 
         while (true) {
             if (!ReadDirectoryChangesW(dirHandle, buffer.data(), (DWORD)buffer.size(), FALSE, filter, &bytesReturned, nullptr, nullptr)) {
-                cerr << "ReadDirectoryChangesW failed: " << GetLastError() << "\n";
+                return_value = unexpected("ReadDirectoryChangesW failed: " + to_string(GetLastError()));
                 break;
             }
 
@@ -148,6 +160,7 @@ public:
         }
 
         CloseHandle(dirHandle);
+        return return_value;
     }
 };
 
